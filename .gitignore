@@ -25,3 +25,6 @@ pnpm-debug.log*
 
 # playwright mcp output
 .playwright-mcp/
+
+# pagefind index copied into public/ by the build
+public/pagefind

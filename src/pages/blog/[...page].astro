@@ -1,98 +1,40 @@
 ---
 import type { GetStaticPaths } from "astro";
-import BaseLayout from "../../layouts/BaseLayout.astro";
-import PostList from "../../components/PostList.astro";
-import Pagination from "../../components/Pagination.astro";
-import { KINDS, getPosts, kindCounts } from "../../lib/posts";
+import { getCollection } from "astro:content";
+import Layout from "@/layouts/Layout.astro";
+import Header from "@/components/Header.astro";
+import Breadcrumb from "@/components/Breadcrumb.astro";
+import Main from "@/components/Main.astro";
+import Card from "@/components/Card.astro";
+import Footer from "@/components/Footer.astro";
+import Pagination from "@/components/Pagination.astro";
+import { getSortedPosts } from "@/utils/getSortedPosts";
+import { useTranslations } from "@/i18n";
+import config from "@/config";
 
 export const getStaticPaths = (async ({ paginate }) => {
-  const posts = await getPosts();
-  return paginate(posts, { pageSize: 30, props: { total: posts.length, kinds: kindCounts(posts) } });
+  const posts = await getCollection("posts", ({ data }) => !data.draft);
+  return paginate(getSortedPosts(posts), { pageSize: config.posts.perPage });
 }) satisfies GetStaticPaths;
 
-const { page, total, kinds } = Astro.props;
+const { page } = Astro.props;
+
+const locale = Astro.currentLocale ?? config.site.lang;
+const t = useTranslations(locale);
 ---
 
-<BaseLayout
-  title={page.currentPage > 1 ? `Writing — page ${page.currentPage}` : "Writing"}
-  description="Write-ups on vulnerability research, CVE teardowns, bug bounty findings, and security challenges."
->
-  <div class="shell">
-    <header class="page-head">
-      <h1 class="h-page">Writing</h1>
-      <p class="lede mt-5">
-        {total} write-ups on vulnerability research, CVE teardowns, bug bounty findings, and security challenges, newest first.
-      </p>
-    </header>
+<Layout title={`${t.pages.postsTitle} | ${config.site.title}`}>
+  <Header />
 
-    <div class="filters mb-10">
-      <div class="filter-chips" role="group" aria-label="Filter by kind of post" data-post-filter>
-        <button type="button" class="tag cursor-pointer" aria-pressed="true" data-filter="all">All <span class="n">{total}</span></button>
-        {kinds.map(({ kind, n }) => (
-          <button type="button" class="tag cursor-pointer" aria-pressed="false" data-filter={kind} title={KINDS[kind].blurb}>
-            {KINDS[kind].plural} <span class="n">{n}</span>
-          </button>
-        ))}
-        <a href="/tags/" class="more-link ml-2">By topic →</a>
-      </div>
-      <label class="filter-box">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-        <span class="sr-only">Filter posts</span>
-        <input type="search" placeholder="Filter: “xss”, “kestra”…" autocomplete="off" spellcheck="false" data-post-query />
-      </label>
-    </div>
+  <Breadcrumb />
 
-    <PostList posts={page.data} />
-    <p class="text-dim py-10" data-filter-empty hidden>No posts match that filter.</p>
-    <div class="mt-10">
-      <Pagination current={page.currentPage} last={page.lastPage} prev={page.url.prev} next={page.url.next} base="/blog" />
-    </div>
-  </div>
-</BaseLayout>
+  <Main pageTitle={t.pages.postsTitle} pageDesc={t.pages.postsDesc}>
+    <ul>
+      {page.data.map(data => <Card {...data} />)}
+    </ul>
+  </Main>
 
-<script>
-  // Kind buttons and the text box combine: a post must match both. The kind is kept in
-  // the URL (?kind=research) so a filtered archive can be linked to.
-  document.addEventListener("astro:page-load", () => {
-    const group = document.querySelector<HTMLElement>("[data-post-filter]");
-    const input = document.querySelector<HTMLInputElement>("[data-post-query]");
-    if (!group || !input || group.dataset.ready) return;
-    group.dataset.ready = "true";
-    const buttons = [...group.querySelectorAll<HTMLButtonElement>("[data-filter]")];
-    let kind = "all";
+  <Pagination {page} />
 
-    const apply = () => {
-      const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-      let shown = 0;
-      document.querySelectorAll<HTMLElement>("[data-year-group]").forEach((section) => {
-        let inYear = 0;
-        section.querySelectorAll<HTMLElement>("li[data-kind]").forEach((li) => {
-          const hit = (kind === "all" || li.dataset.kind === kind) && words.every((w) => li.dataset.text!.includes(w));
-          li.hidden = !hit;
-          if (hit) inYear++;
-        });
-        section.hidden = inYear === 0;
-        const count = section.querySelector("[data-year-count]");
-        if (count) count.textContent = String(inYear);
-        shown += inYear;
-      });
-      document.querySelector<HTMLElement>("[data-filter-empty]")!.hidden = shown > 0;
-      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.filter === kind)));
-    };
-
-    const fromUrl = new URL(location.href).searchParams.get("kind");
-    if (fromUrl && buttons.some((b) => b.dataset.filter === fromUrl)) kind = fromUrl;
-    if (kind !== "all") apply();
-
-    group.addEventListener("click", (e) => {
-      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-filter]");
-      if (!btn) return;
-      kind = btn.dataset.filter!;
-      const url = new URL(location.href);
-      kind === "all" ? url.searchParams.delete("kind") : url.searchParams.set("kind", kind);
-      history.replaceState(history.state, "", url);
-      apply();
-    });
-    input.addEventListener("input", apply);
-  });
-</script>
+  <Footer noMarginTop={page.lastPage > 1} />
+</Layout>

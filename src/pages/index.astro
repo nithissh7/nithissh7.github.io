@@ -1,101 +1,143 @@
 ---
-import BaseLayout from "../layouts/BaseLayout.astro";
-import EntryList from "../components/EntryList.astro";
-import SeverityBar from "../components/SeverityBar.astro";
-import { SITE_TAGLINE, SOCIAL_LINKS, tagLabel } from "../consts";
-import { getCves, getPosts, tagCounts } from "../lib/posts";
-import { severityKey, splitCveTitle } from "../lib/cve";
+import { getCollection } from "astro:content";
+import { getRelativeLocaleUrl } from "astro:i18n";
+import IconRss from "@/assets/icons/IconRss.svg";
+import IconArrowRight from "@/assets/icons/IconArrowRight.svg";
+import Layout from "@/layouts/Layout.astro";
+import Header from "@/components/Header.astro";
+import Footer from "@/components/Footer.astro";
+import Socials from "@/components/Socials.astro";
+import Card from "@/components/Card.astro";
+import LinkButton from "@/components/LinkButton.astro";
+import { getSortedPosts } from "@/utils/getSortedPosts";
+import { useTranslations } from "@/i18n";
+import config from "@/config";
 
-const posts = await getPosts();
-const cves = await getCves();
-// The home page carries the most recent posts in full; the archive has the rest.
-const HOME_POSTS = 8;
-const topics = tagCounts(posts).slice(0, 10);
-const external = (href: string) => href.startsWith("http");
+const { socials, posts: postsConfig } = config;
+
+const locale = Astro.currentLocale ?? config.site.lang;
+const t = useTranslations(locale);
+
+const posts = await getCollection("posts");
+const sortedPosts = getSortedPosts(posts);
+const featuredPosts = sortedPosts.filter(({ data }) => data.featured);
+const recentPosts = sortedPosts.filter(({ data }) => !data.featured);
+const cveCount = (await getCollection("cves")).length;
+const homePath = getRelativeLocaleUrl(locale, "");
 ---
 
-<BaseLayout>
-  <div class="shell home">
-    <div>
-      <section class="home-intro">
-        <h1 class="h-page">Security research, <em>written down.</em></h1>
-        <p class="lede">{SITE_TAGLINE}</p>
-        <ul class="elsewhere">
-          {SOCIAL_LINKS.map((link) => (
-            <li>
-              <a
-                href={link.href}
-                class="nav-link"
-                target={external(link.href) ? "_blank" : undefined}
-                rel={external(link.href) ? "noopener noreferrer me" : undefined}
-              >
-                {link.label}{external(link.href) && <span aria-hidden="true"> ↗</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
+<Layout>
+  <Header />
+  <main
+    id="main-content"
+    data-layout="index"
+    data-home-path={homePath}
+    class="app-layout my-1"
+  >
+    <section id="hero" class="border-border border-b pt-8 pb-6">
+      <h1 class="my-4 text-4xl font-bold sm:my-8 sm:text-5xl">
+        Security research,{" "}
+        <span class="text-accent italic">written down.</span>{" "}
+        <a
+          target="_blank"
+          href={`${import.meta.env.BASE_URL.replace(/\/?$/, "/")}rss.xml`}
+          class="inline-block align-middle"
+          aria-label="RSS Feed"
+          title="RSS Feed"
+        >
+          <IconRss
+            width={20}
+            height={20}
+            class="stroke-accent scale-110 stroke-3 rtl:-rotate-90"
+          />
+          <span class="sr-only">RSS Feed</span>
+        </a>
+      </h1>
 
-      <section aria-labelledby="writing">
-        <div class="section-head">
-          <h2 id="writing" class="h-section">Writing<span class="n">{posts.length}</span></h2>
-          <a href="/blog/" class="more-link">Archive →</a>
-        </div>
-        <EntryList posts={posts.slice(0, HOME_POSTS)} lead />
-        {posts.length > HOME_POSTS && (
-          <p class="mt-6"><a href="/blog/" class="more-link">{posts.length - HOME_POSTS} older posts in the archive →</a></p>
-        )}
-      </section>
-    </div>
+      <p>
+        Security architect by day, bug bounty hunter by night. I write about
+        vulnerability research, the CVEs I find, and the challenges I solve.
+      </p>
+      {
+        cveCount > 0 && (
+          <p class="mt-2">
+            {cveCount} vulnerabilities I've responsibly disclosed are listed in
+            the{" "}
+            <LinkButton
+              class="hover:text-accent underline decoration-dashed underline-offset-4"
+              href={getRelativeLocaleUrl(locale, "cves")}
+            >
+              CVE ledger
+            </LinkButton>
+            .
+          </p>
+        )
+      }
+      {
+        socials.length > 0 && (
+          <div class="mt-4 flex max-sm:flex-col sm:items-center">
+            <div class="me-2 mb-1 whitespace-nowrap sm:mb-0">
+              {t.home.socialLinks}:
+            </div>
+            <Socials />
+          </div>
+        )
+      }
+    </section>
 
-    <aside class="home-side">
-      {cves.length > 0 && (
-        <section aria-labelledby="disclosures">
-          <div class="section-head">
-            <h2 id="disclosures" class="h-section">CVEs disclosed<span class="n">{cves.length}</span></h2>
-            <a href="/cves/" class="more-link">All →</a>
-          </div>
-          <div class="pt-5 pb-4">
-            <SeverityBar cves={cves} />
-          </div>
-          <ul class="border-t border-border">
-            {cves.slice(0, 5).map((cve) => {
-              const { vuln, product } = splitCveTitle(cve.data.title);
-              return (
-                <li class="border-b border-border">
-                  <a href={`/cves/${cve.id}/`} class="cve-mini">
-                    <span class="cve-mini-top">
-                      <span class="cve-id">{cve.data.cveId}</span>
-                      <span class="sev" data-sev={severityKey(cve.data.severity)}>
-                        {cve.data.severity}
-                        {cve.data.cvssScore !== undefined && <span class="text-dim tabular-nums">{cve.data.cvssScore.toFixed(1)}</span>}
-                      </span>
-                    </span>
-                    <span class="row-title">{vuln}</span>
-                    {product && <span class="cve-product">{product}</span>}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {topics.length > 0 && (
-        <section aria-labelledby="topics">
-          <div class="section-head">
-            <h2 id="topics" class="h-section">Topics</h2>
-            <a href="/tags/" class="more-link">All →</a>
-          </div>
-          <ul class="flex flex-wrap gap-2 pt-5">
-            {topics.map(([tag, n]) => (
-              <li>
-                <a href={`/tags/${tag}/`} class="tag">{tagLabel(tag)} <span class="n">{n}</span></a>
-              </li>
+    {
+      featuredPosts.length > 0 && (
+        <section
+          id="featured"
+          class:list={[
+            "pt-12 pb-6",
+            { "border-border border-b": recentPosts.length > 0 },
+          ]}
+        >
+          <h2 class="text-2xl font-semibold tracking-wide">
+            {t.home.featured}
+          </h2>
+          <ul>
+            {featuredPosts.map(data => (
+              <Card variant="h3" {...data} />
             ))}
           </ul>
         </section>
-      )}
-    </aside>
-  </div>
-</BaseLayout>
+      )
+    }
+
+    {
+      recentPosts.length > 0 && (
+        <section id="recent-posts" class="pt-12 pb-6">
+          <h2 class="text-2xl font-semibold tracking-wide">
+            {t.home.recentPosts}
+          </h2>
+          <ul>
+            {recentPosts.slice(0, postsConfig.perIndex).map(data => (
+              <Card variant="h3" {...data} />
+            ))}
+          </ul>
+        </section>
+      )
+    }
+
+    <div class="my-8 text-center">
+      <LinkButton href={getRelativeLocaleUrl(locale, "blog")}>
+        {t.home.allPosts}
+        <IconArrowRight class="inline-block rtl:-rotate-180" />
+      </LinkButton>
+    </div>
+  </main>
+  <Footer />
+</Layout>
+
+<script>
+  document.addEventListener("astro:page-load", () => {
+    const indexLayout = (document.querySelector("#main-content") as HTMLElement)
+      ?.dataset;
+    const baseRoot = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+    if (indexLayout?.layout) {
+      sessionStorage.setItem("backUrl", indexLayout.homePath ?? baseRoot);
+    }
+  });
+</script>
