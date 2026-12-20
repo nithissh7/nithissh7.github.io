@@ -7,6 +7,7 @@ const TAG_LABELS: Record<string, string> = {
   devsecops: "DevSecOps",
   learning: "Learning",
   nodejs: "Node.js",
+  php: "PHP",
   rce: "RCE",
   "reverse-engineering": "Reverse engineering",
   "supply-chain": "Supply chain",
